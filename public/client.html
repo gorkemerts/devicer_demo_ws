@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebRTC Alıcısı</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+            background-color: #f0f0f0;
+        }
+
+        .phone-container {
+            width: 400px;
+            height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        #runBtn {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+
+        #runBtn:hover {
+            background-color: #218838;
+        }
+
+        pre {
+            width: 90%;
+            max-width: 500px;
+            height: 200px;
+            overflow-y: auto;
+            background: #fff;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+    </style>
+</head>
+<body>
+    <div class="phone-container">
+        <!-- Basit telefon silueti -->
+        <svg viewBox="0 0 64 128">
+            <rect x="8" y="2" width="48" height="124" rx="12" ry="12" fill="#ddd" stroke="#999" stroke-width="2"/>
+            <circle cx="32" cy="116" r="4" fill="#999"/>
+        </svg>
+    </div>
+
+    <button id="runBtn">RUN</button>
+
+    <h2>Alınan Veriler:</h2>
+    <pre id="dataArea"></pre>
+
+    <script>
+     let stream = null;
+    const runBtn = document.getElementById('runBtn');
+    const dataArea = document.getElementById('dataArea');
+
+    const ws = new WebSocket('ws://localhost:3000');
+
+    ws.onopen = () => {
+        ws.send(JSON.stringify({ type: "client_awake" }));
+        console.log('Sinyalleşme sunucusuna bağlandı.');
+    };
+
+    ws.onmessage = async (event) => {
+        console.log("main_event",event)
+        const message = JSON.parse(event.data);
+        console.log('Sinyal mesajı alındı:', message);
+
+        if (message.type === 'answer') {
+            stream = new WebSocket(`ws://localhost:${message.port}`);
+
+            stream.onopen = () => {
+                console.log("Stream sunucusuna bağlandı.");
+                stream.send(JSON.stringify({ type: "tunnel" }));
+
+                // onmessage bağlamayı burada yap
+                stream.onmessage = (event) => {
+                    console.log("streamer_event",event)
+                    const msg = JSON.parse(event.data);
+                    console.log('Stream mesajı alındı:', msg);
+                    dataArea.textContent += `\n${JSON.stringify(msg)}`;
+                };
+            };
+        } 
+        else if (message.type === 'mock') {
+            console.log("Mock:", message.ticker);
+            dataArea.textContent += `\nMock: ${message.ticker}`;
+        }
+    };
+
+    runBtn.addEventListener('click', () => {
+        console.log('Yayın isteği gönderiliyor...');
+        ws.send(JSON.stringify({ type: 'request_stream' }));
+        runBtn.disabled = true;
+    });
+    </script>
+</body>
+</html>
